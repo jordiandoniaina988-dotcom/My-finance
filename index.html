@@ -2,8 +2,9 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MYFINANCE</title>
-<meta name="theme-color" content="#F0F2F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#18191A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="color-scheme" content="light dark">
+<script>try{var _t=localStorage.getItem('myfinance_theme')==='d';document.querySelector('meta[name=theme-color]').content=_t?'#242526':'#FFFFFF';document.documentElement.style.colorScheme=_t?'dark':'light'}catch(e){}</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MyFinance">
@@ -20,7 +21,7 @@
 *{box-sizing:border-box;margin:0}
 body{font:400 14px/1.5 Poppins,system-ui,sans-serif;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
 #app{max-width:480px;margin:auto;min-height:100vh}
-.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:8px 14px;box-shadow:0 1px 2px #0002}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:calc(8px + env(safe-area-inset-top)) 14px 8px;box-shadow:0 1px 2px #0002}
 .logo{font-size:24px;font-weight:600;color:var(--pr);letter-spacing:-.8px}.logo.big{font-size:38px}
 .hb{display:flex;gap:8px}.hb button{width:38px;height:38px;border-radius:50%;border:0;background:var(--bd);color:var(--tx);display:grid;place-items:center;cursor:pointer;font:600 14px Poppins}.hb .av{background:var(--pr);color:#fff}.hb button.on{background:var(--pl);color:var(--pr)}
 .stk{display:flex;gap:2px;height:8px;border-radius:9px;overflow:hidden;background:var(--bd);margin:8px 0 6px}.stk i{display:block;height:100%}
@@ -256,7 +257,7 @@ function pick(sl){const lb=sl.closest('label'),o=document.createElement('div');o
 function lockNow(){chain.then(()=>{document.querySelectorAll('.ov').forEach(x=>x.remove());S=empty();KEY=null;SALT=null;locked=true;tab='home';F={p:'month',box:'',kind:'',q:''};render()})}
 async function unlock(pw){const b=$('lb');b.disabled=true;let env=null;try{env=JSON.parse(localStorage.getItem(K))}catch(e){}
  if(!env||!env.enc){locked=false;S=env&&env.boxes?norm(env):empty();tab='home';render();return toast('Aucune donnée verrouillée sur cet appareil')}
- try{const r=await decEnv(pw,env);S=norm(r.data);KEY=r.key;SALT=r.salt;locked=false;tab='home';render()}
+ try{const r=await decEnv(pw,env);S=norm(r.data);KEY=r.key;SALT=r.salt;locked=false;tab='home';render();sbSync()}
  catch(e){b.disabled=false;toast('Mot de passe incorrect');const c=$('lk');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');$('lp').select()}}
 async function enablePw(pw,quiet){try{SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await dKey(pw,SALT);save();await chain;if(!quiet)toast('Mot de passe activé');render();return true}catch(e){KEY=null;SALT=null;toast('Chiffrement impossible');return false}}
 const lockWrap=h=>`<div class="lock"><div class="lk-in">${h}</div></div>`;
@@ -311,7 +312,7 @@ profile(){
  <h3 class="pr-h">Données</h3>
  <div class="pr-grp">${row('download','Sauvegarder',KEY?'Fichier JSON non chiffré':'Exporter un fichier JSON','backup()')}${row('upload','Restaurer','Importer une sauvegarde',"$('imp').click()")}<input id="imp" type="file" accept=".json" hidden onchange="restore(this.files[0])"></div>
  <h3 class="pr-h">Cloud (Supabase)</h3>
- <div class="pr-grp">${row('lock','Connexion Supabase',sbReady()?esc(SB.url.replace('https://','')):'URL et clé anon à renseigner','sbConfig()')}${sbReady()?(sbIn()?row('user',esc(SB.session.user.email),'Connecté · toucher pour se déconnecter','sbLogout()')+row('upload','Sauvegarder sur Supabase',SB.last?'Dernier envoi : '+dt(SB.last):(KEY?'Envoi chiffré':'Envoyer vos données'),'sbPush()')+row('download','Récupérer depuis Supabase','Remplace les données de cet appareil','sbPull()'):row('user','Se connecter','Avec votre e-mail','sbAuth(false)')+row('plus','Créer un compte','Première utilisation','sbAuth(true)')):''}</div>
+ <div class="pr-grp">${row('lock','Connexion Supabase',sbReady()?esc(SB.url.replace('https://','')):'URL et clé anon à renseigner','sbConfig()')}${sbReady()?(sbIn()?row('user',esc(SB.session.user.email),'Connecté · toucher pour se déconnecter','sbLogout()')+row('upload','Synchronisation automatique',esc(sbStatus()),'sbToggle()')+row('upload','Synchroniser maintenant','Envoyer vos données au cloud','sbPush()')+row('download','Récupérer depuis Supabase','Remplace les données de cet appareil','sbPull()'):row('user','Se connecter','Avec votre e-mail','sbAuth(false)')+row('plus','Créer un compte','Première utilisation','sbAuth(true)')):''}</div>
  <h3 class="pr-h">Outils</h3>
  <div class="pr-grp">${row('flask-conical','Tests de calcul','Vérifier l’intégrité des calculs','tests()')}</div>
  <h3 class="pr-h">Zone sensible</h3>
@@ -508,22 +509,54 @@ function sbConfig(){ask('Connexion Supabase',[{k:'url',l:'URL du projet (https:/
 function sbAuth(signup){ask(signup?'Créer un compte':'Se connecter',[{k:'email',l:'E-mail',t:'email'},{k:'pw',l:'Mot de passe (6 caractères min.)',t:'password'}],v=>{
   if(!v.email)return err('E-mail requis');if(v.pw.length<6)return err('6 caractères minimum');
   (async()=>{try{const r=await sbReq(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:v.email,password:v.pw})},false);
-   if(r&&r.access_token){sbSet(r);toast('Connecté')}else toast('Compte créé : confirmez votre e-mail, puis connectez-vous');render()}catch(e){toast(e.message)}})();return true},signup?'Créer':'Connexion')}
-function sbLogout(){conf('Se déconnecter de Supabase ?',()=>{SB.session=null;sbStore();render();toast('Déconnecté')})}
-async function sbPush(){if(!sbIn())return err('Connectez-vous d’abord');
- try{await chain;toast('Envoi en cours…');let data;
+   if(r&&r.access_token){sbSet(r);toast('Connecté');sbSync()}else toast('Compte créé : confirmez votre e-mail, puis connectez-vous');render()}catch(e){toast(e.message)}})();return true},signup?'Créer':'Connexion')}
+function sbLogout(){conf('Se déconnecter de Supabase ?',()=>{SB.session=null;SB.rev=null;SB.last=null;sbStore();render();toast('Déconnecté')})}
+let sbT=null,sbBusy=false,sbAgain=false,sbApplying=false;
+const sbTime=t=>new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});
+function sbUI(){if(typeof tab!=='undefined'&&tab==='profile'&&!document.querySelector('.ov'))render()}
+function sbStatus(){if(SB.auto===false)return'Désactivée';if(SB.err)return'Erreur : '+SB.err;if(!navigator.onLine)return'Hors ligne · reprise au retour du réseau';
+ return SB.dirty?'Envoi en attente…':'À jour'+(SB.last?' · '+sbTime(SB.last):'')}
+async function sbRow(){const r=await sbReq('/rest/v1/myfinance_state?select=data,updated_at&user_id=eq.'+encodeURIComponent(SB.session.user.id));return r&&r[0]||null}
+async function sbUp(){
+ SB.dirty=false;const ts=new Date().toISOString();
+ try{await chain;let data;
   if(KEY){data=JSON.parse(localStorage.getItem(K));if(!data||!data.enc)throw new Error('Données chiffrées introuvables')}else data=JSON.parse(JSON.stringify(S));
-  await sbReq('/rest/v1/myfinance_state?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:SB.session.user.id,data,updated_at:new Date().toISOString()})});
-  SB.last=new Date().toISOString();sbStore();render();toast('Données sauvegardées sur Supabase')}catch(e){toast(e.message)}}
+  await sbReq('/rest/v1/myfinance_state?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:SB.session.user.id,data,updated_at:ts})});
+  SB.rev=ts;SB.last=ts;SB.err=''}
+ catch(e){SB.dirty=true;throw e}finally{sbStore()}}
+function sbApplyRow(row){const d=row.data;
+ if(d&&d.enc){try{localStorage.setItem(K,JSON.stringify(d))}catch(e){return toast('Stockage plein ou indisponible')}SB.rev=row.updated_at;SB.last=row.updated_at;SB.dirty=false;sbStore();toast('Sauvegarde chiffrée récupérée');setTimeout(()=>location.reload(),600);return}
+ if(!okBackup(d))return toast('Données du cloud invalides');
+ sbApplying=true;try{S=norm(d);F={p:'month',box:'',kind:'',q:''};save()}finally{sbApplying=false}
+ SB.rev=row.updated_at;SB.last=row.updated_at;SB.dirty=false;SB.err='';sbStore();render();toast('Données synchronisées depuis Supabase')}
+function sbConflict(){if(document.getElementById('cf-sb'))return;
+ sheet(`<h2>Données différentes sur Supabase</h2><small style="display:block;margin-bottom:12px">Cet appareil et le cloud ont chacun des changements. Quelle version garder ?</small><button class="btn" id="cf-sb">Garder cet appareil</button><button class="btn s" id="cf-sb2">Prendre les données du cloud</button>`);
+ $('cf-sb').onclick=async()=>{closeS();try{await sbUp();toast('Cloud mis à jour')}catch(e){SB.err=e.message}sbUI()};
+ $('cf-sb2').onclick=async()=>{closeS();try{const row=await sbRow();if(row)sbApplyRow(row)}catch(e){SB.err=e.message;sbStore();sbUI()}}}
+async function sbSync(){
+ if(locked||!sbIn()||SB.auto===false||!navigator.onLine)return sbUI();
+ if(sbBusy){sbAgain=true;return}
+ sbBusy=true;
+ try{await chain;const row=await sbRow();
+  const cloud=row?new Date(row.updated_at).getTime():0,rev=SB.rev?new Date(SB.rev).getTime():0,empty=!S.name&&!S.boxes.length&&!S.tx.length;
+  if(cloud&&cloud!==rev){if(empty||(!SB.dirty&&SB.rev))sbApplyRow(row);else sbConflict()}
+  else if(!empty&&(SB.dirty||!cloud))await sbUp();
+  if(!SB.dirty)SB.err=''}
+ catch(e){SB.err=e.message}
+ sbBusy=false;sbStore();sbUI();
+ if(sbAgain){sbAgain=false;sbSync()}}
+function sbMark(){if(locked||sbApplying)return;SB.dirty=true;sbStore();clearTimeout(sbT);sbT=setTimeout(sbSync,2500)}
+{const _s=save;save=function(){const r=_s.apply(this,arguments);sbMark();return r}}
+function sbToggle(){SB.auto=SB.auto===false;sbStore();if(SB.auto!==false)sbSync();render()}
+async function sbPush(){if(!sbIn())return err('Connectez-vous d’abord');
+ try{toast('Envoi en cours…');await sbUp();sbUI();toast('Données sauvegardées sur Supabase')}catch(e){SB.err=e.message;toast(e.message)}}
 async function sbPull(){if(!sbIn())return err('Connectez-vous d’abord');
- try{const r=await sbReq('/rest/v1/myfinance_state?select=data,updated_at&user_id=eq.'+encodeURIComponent(SB.session.user.id));
-  if(!r||!r.length)return toast('Aucune sauvegarde trouvée sur Supabase');
-  const d=r[0].data,when=dt(r[0].updated_at);
-  conf('Remplacer les données de cet appareil par la sauvegarde du '+when+' ?',()=>{
-   if(d&&d.enc){try{localStorage.setItem(K,JSON.stringify(d))}catch(e){return toast('Stockage plein ou indisponible')}toast('Sauvegarde chiffrée récupérée');setTimeout(()=>location.reload(),600);return}
-   if(!okBackup(d))return toast('Sauvegarde invalide');
-   S=norm(d);F={p:'month',box:'',kind:'',q:''};save();render();toast('Données récupérées depuis Supabase')})}catch(e){toast(e.message)}}
-function render(){const th=S.dark?'d':'l',H=document.documentElement;if(lastTheme&&lastTheme!==th){H.classList.add('tt');setTimeout(()=>H.classList.remove('tt'),450)}lastTheme=th;H.dataset.t=th;if(!locked&&S.name){try{localStorage.setItem('myfinance_theme',th)}catch(e){}}const A=$('app');
+ try{const row=await sbRow();if(!row)return toast('Aucune sauvegarde trouvée sur Supabase');
+  conf('Remplacer les données de cet appareil par la sauvegarde du '+sbTime(row.updated_at)+' ?',()=>sbApplyRow(row))}catch(e){toast(e.message)}}
+addEventListener('online',()=>sbSync());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sbSync()});
+setInterval(()=>{if(!document.hidden)sbSync()},120000);
+function render(){const th=S.dark?'d':'l',H=document.documentElement;if(lastTheme&&lastTheme!==th){H.classList.add('tt');setTimeout(()=>H.classList.remove('tt'),450)}lastTheme=th;H.dataset.t=th;{const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(H).getPropertyValue('--card').trim()||(th==='d'?'#242526':'#FFFFFF');H.style.colorScheme=th==='d'?'dark':'light'}if(!locked&&S.name){try{localStorage.setItem('myfinance_theme',th)}catch(e){}}const A=$('app');
  if(locked){lastTab=null;CU={};A.className='';
   A.innerHTML=lockWrap(`<div class="lk-ic">${ic('lock',26)}</div><div class="logo big">myfinance</div><p>Entrez votre mot de passe pour déverrouiller vos données.</p><div class="card" id="lk"><label>Mot de passe<input id="lp" type="password" autocomplete="current-password"></label><button class="btn" id="lb">${ic('lock',16)}Déverrouiller</button></div><button class="btn s" id="lf">Mot de passe oublié ?</button>`);
   $('lb').onclick=()=>unlock($('lp').value.trim());$('lp').onkeydown=e=>{if(e.key==='Enter')$('lb').click()};
@@ -548,5 +581,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const p=[...documen
  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('div[role=button]')){e.preventDefault();e.target.click()}});
 addEventListener('storage',e=>{if(e.key===K){toast('Données modifiées dans un autre onglet : rechargement…');setTimeout(()=>location.reload(),1200)}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-render();
+render();sbSync();
 </script></body></html>
